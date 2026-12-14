@@ -12,5 +12,15 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet restore
       - run: dotnet build -c Release
-      - run: dotnet test -c Release
+      - run: dotnet test -c Release --logger trx --collect:"XPlat Code Coverage"
       - run: dotnet run -- validate schemas/flows.yaml
+      - run: dotnet run -- validate schemas/multiple.yaml
+      - run: dotnet list allsetic-power-automate-engine.slnx package --vulnerable --include-transitive
+      - name: Check for tracked local configuration
+        run: |
+          if git ls-files | grep -Eq '(^|/)(\.env|.*\.local\.json|.*\.(key|pem|pfx)|\.token-cache/.*)$'; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: offline-test-results
+          path: '**/TestResults/**'
