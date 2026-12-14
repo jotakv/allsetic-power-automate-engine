@@ -1,14 +1,16 @@
-name: Engine checks
+name: Offline validation
 on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  offline:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test tests/AllseticDataverseEngine.Tests/AllseticDataverseEngine.Tests.csproj -c Release
-      - run: dotnet run --no-build -c Release -- validate schemas/examples/full.yaml
+      - run: dotnet restore
+      - run: dotnet build -c Release
+      - run: dotnet test -c Release
+      - run: dotnet run -- validate schemas/flows.yaml
