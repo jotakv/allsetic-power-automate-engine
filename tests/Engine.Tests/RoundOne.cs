@@ -225,4 +225,36 @@ public sealed class RoundOne
         Assert.DoesNotContain("private", json);
         Assert.DoesNotContain("clientdata", json);
     }
+
+    [Fact]
+    public async Task ReadByGuidWithinSolution()
+    {
+        var db = new Server();
+        var engine = db.Engine();
+        var scope = await engine.Inspect();
+        var d = Sample();
+        await engine.Apply([await engine.Read(d, scope)], scope, false);
+        scope = await engine.Inspect();
+        await engine.InspectFlow(scope, d.Flow.WorkflowId, null, false);
+        await Assert.ThrowsAsync<Block>(() => engine.InspectFlow(scope, Guid.NewGuid(), null, false));
+        await Assert.ThrowsAsync<Block>(() => engine.InspectFlow(scope, d.Flow.WorkflowId, "another", false));
+        Assert.Single(db.Writes);
+    }
+
+    [Fact]
+    public async Task MinimalDescriptionPatch()
+    {
+        var db = new Server();
+        var engine = db.Engine();
+        var scope = await engine.Inspect();
+        var d = Sample();
+        await engine.Apply([await engine.Read(d, scope)], scope, false);
+        scope = await engine.Inspect();
+        d.Flow.Description = "Changed";
+        d.Flow.Deployment.AllowUpdate = true;
+        await engine.Apply([await engine.Read(d, scope)], scope, true);
+        var body = JsonNode.Parse(db.Writes.Last())!.AsObject();
+        Assert.Single(body);
+        Assert.Equal("Changed", body["description"]!.ToString());
+    }
 }

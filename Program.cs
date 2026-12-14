@@ -34,7 +34,9 @@ try
     var env = Option("--env", "local");
     var schemaPath = single ? Option("--schema", "schemas/flows.yaml") : cli.FirstOrDefault();
     Check((single || cmd is "inspect-solution" or "list-connections" or "check-dependencies" or "validate" or "connect" or "plan" or "diff" or "apply" or "verify" or "export") && cli.Count == (cmd is "connect" or "list-connections" ? 0 : 1) && (!approve || cmd == "apply"), usage);
-    var schema = cmd is "export" or "connect" or "inspect-solution" or "list-connections" ? null : Schema.Load(schemaPath!);
+    Guid inspectId = default;
+    var byId = (cmd is "inspect-flow" or "export-flow") && Guid.TryParseExact(cli[0],"D",out inspectId);
+    var schema = byId || cmd is "export" or "connect" or "inspect-solution" or "list-connections" ? null : Schema.Load(schemaPath!);
     var flows = schema?.Flows.Select(FlowTemplateEngine.Compile).ToList() ?? [];
     if (cmd == "validate")
     {
@@ -42,7 +44,7 @@ try
         return 0;
     }
 
-    if (single)
+    if (single && !byId)
     {
         flows = flows.Where(x => x.Flow.Name == cli[0]).ToList();
         Check(flows.Count == 1, "Unknown flow key");
@@ -60,7 +62,7 @@ try
         Console.WriteLine($"{http.BaseAddress!.Host} organization {org}");
     if (cmd == "connect")
         return 0;
-    var solution = schema?.Solution.Name ?? Key(cmd == "list-connections" ? settings.Solution : cli[0]);
+    var solution = schema?.Solution.Name ?? Key(byId || cmd == "list-connections" ? settings.Solution : cli[0]);
     Check(Guid.TryParse(settings.OrganizationId, out var expected) && expected == org && settings.Solution == solution, "BLOCKED check OrganizationId and Solution");
     var engine = new FlowEngine(api, solution, Guid.Parse(who["UserId"]!.ToString()));
     var scope = await engine.Inspect();
@@ -76,7 +78,8 @@ try
 
     if (cmd is "inspect-flow" or "export-flow")
     {
-        await engine.InspectFlow(scope, flows.Single().Flow, cmd == "export-flow");
+        var flow = byId ? null : flows.Single().Flow;
+        await engine.InspectFlow(scope, flow?.WorkflowId ?? inspectId, flow?.DisplayName, cmd == "export-flow");
         return 0;
     }
 

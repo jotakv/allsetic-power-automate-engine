@@ -204,14 +204,14 @@ public class FlowEngine(DataverseApi api, string solution, Guid user)
         await Mutate(p.Desired, scope, state, new { statecode = state, statuscode = state + 1 }, p.Etag, !enable);
     }
 
-    public async Task InspectFlow(Scope scope, Flow f, bool export)
+    public async Task InspectFlow(Scope scope, Guid id, string? expectedName, bool export)
     {
-        Check(scope.Workflows.Contains(f.WorkflowId), "BLOCKED missing solution membership");
-        var rows = await api.Rows("workflows", Fields, $"workflowid eq {f.WorkflowId} and category eq 5 and type eq 1");
-        Check(rows.Count == 1 && rows[0]["name"]?.ToString() == f.DisplayName, "CONFLICT workflow missing or renamed");
+        Check(scope.Workflows.Contains(id), "BLOCKED missing solution membership");
+        var rows = await api.Rows("workflows", Fields, $"workflowid eq {id} and category eq 5 and type eq 1");
+        Check(rows.Count == 1 && (expectedName == null || rows[0]["name"]?.ToString() == expectedName), "CONFLICT workflow missing or renamed");
         var row = rows.Single();
         var data = JsonNode.Parse(row["clientdata"]!.ToString())!;
-        Console.WriteLine($"{f.Name} id={f.WorkflowId} installation={row["workflowidunique"]} owner={row["_ownerid_value"]} managed={row["ismanaged"]} state={row["statecode"]} hash={FlowTemplateEngine.Hash(data)}");
+        Console.WriteLine($"Workflow id={id} installation={row["workflowidunique"]} owner={row["_ownerid_value"]} managed={row["ismanaged"]} state={row["statecode"]} hash={FlowTemplateEngine.Hash(data)}");
         if (export)
             await Save(rows);
     }
@@ -236,7 +236,9 @@ public class FlowEngine(DataverseApi api, string solution, Guid user)
     {
         Directory.CreateDirectory("exports");
         var path = $"exports/{Key(solution)}-{Guid.NewGuid():N}.json";
-        await using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        await using var file = new FileStream(path, options);
         await JsonSerializer.SerializeAsync(file, result);
         Console.WriteLine($"Private snapshot of {result.Count} visible definitions in {path}");
     }
