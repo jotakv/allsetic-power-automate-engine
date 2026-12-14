@@ -39,3 +39,10 @@ logs/
 # Exported solution packages
 solutions/*.zip
 *.export.yaml
+
+exports/
+*.p12
+*.jks
+*.cer
+*.snk
+TestResults/

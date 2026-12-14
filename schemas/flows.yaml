@@ -1,0 +1,23 @@
+version: 1
+solution:
+  name: CaseFlow
+flows:
+  - name: ListAccounts
+    id: 3c263456-900a-4621-96ae-1e9cf1cc6e93
+    displayName: ALLSETIC List Accounts
+    description: Read one account on demand
+    type: instant
+    profile: dataverse-list-rows
+    template: templates/list-rows.json
+    parameters:
+      entityName: accounts
+      select: name
+      top: 1
+    connectionReferences:
+      dataverse:
+        logicalName: al_sharedcommondataserviceforapps
+    activation:
+      desiredState: disabled
+    deployment:
+      allowCreate: true
+      allowUpdate: false

@@ -1,0 +1,21 @@
+{
+  "Dataverse": {
+    "EnvironmentName": "Allsetic DEV",
+    "EnvironmentUrl": "https://yourorg.crm4.dynamics.com",
+    "OrganizationId": "",
+    "Solution": "CaseFlow",
+    "Authentication": {
+      "Mode": "Interactive",
+      "TenantId": "",
+      "ClientId": "",
+      "ClientSecret": ""
+    }
+  },
+  "Execution": {
+    "EnvironmentType": "Development",
+    "AllowDestructiveChanges": false,
+    "AllowFlowActivation": false,
+    "RequireUpdateApproval": true,
+    "AllowDevWrites": false
+  }
+}

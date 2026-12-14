@@ -1,0 +1,37 @@
+name: Approved DEV create and verify
+on:
+  workflow_dispatch:
+    inputs:
+      approval:
+        description: Type CREATE-DEV after reviewing the schema
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  provision:
+    if: github.ref == 'refs/heads/master' && inputs.approval == 'CREATE-DEV'
+    environment: allsetic-dev
+    concurrency: allsetic-dev
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build -c Release
+      - name: Plan, create and verify DEV
+        env:
+          DEV_SETTINGS: ${{ secrets.DEV_SETTINGS }}
+          ALLSETIC_CLIENT_SECRET: ${{ secrets.DEV_CLIENT_SECRET }}
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          trap 'rm -f environments/ci.local.json' EXIT
+          printf '%s' "$DEV_SETTINGS" > environments/ci.local.json
+          for command in plan apply verify; do
+            dotnet run -c Release --no-build -- "$command" schemas/flows.yaml --env ci
+          done
