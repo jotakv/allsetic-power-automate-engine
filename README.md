@@ -41,7 +41,7 @@ dotnet run -- verify schemas/flows.yaml --env allsetic
 dotnet run -- plan schemas/flows.yaml --env allsetic
 ~~~
 
-Para editar descripción, selección de columnas o límite, usa deployment.allowUpdate y revisa diff antes de ejecutar el siguiente comando. La aprobación siempre se exige incluso si se configura RequireUpdateApproval en false.
+Para editar descripción, selección de columnas o límite, usa deployment.allowUpdate y revisa diff antes de ejecutar el siguiente comando. Las escrituras exigen EnvironmentType Development, AllowDevWrites true, AllowDestructiveChanges false y RequireUpdateApproval true. Una política incompatible bloquea la operación.
 
 ~~~powershell
 dotnet run -- apply schemas/flows.yaml --env allsetic --approve-updates
@@ -76,9 +76,44 @@ engine.yml compila y valida offline en push y PR. Para dev.yml configura primero
 Prueba opcional desde PowerShell con una solución de sandbox dedicada, un único ListAccounts nuevo y configuración local. Crea un registro persistente. El interruptor opcional -TestActivation solicita activar y desactivar en finally. Si falla revisa el estado manualmente. El script no ejecuta el botón ni borra registros.
 
 ~~~powershell
-./tests/Sandbox.ps1 -Environment allsetic -ExpectedOrganization '<GUID del sandbox>'
+./scripts/Test-FlowLifecycle.ps1 -AuthorizeSandboxWrite -Environment allsetic -ExpectedOrganization '<GUID del sandbox>'
 ~~~
 
 ## Diseño y evolución
 
 Consulta [arquitectura](docs/ARCHITECTURE.md), [esquema](docs/FLOW_SCHEMA_SPECIFICATION.md), [auditoría](docs/BASE_REPOSITORY_AUDIT.md) e [informe](docs/IMPLEMENTATION_REPORT.md). Prioridades siguientes son validar el recorrido real, capturar una exportación saneada del trigger de alta de Work Item y ampliar contratos de conectores con pruebas.
+
+## Round 1 en Windows 11
+
+Instala PowerShell 7, Git, VS Code con C# Dev Kit y el SDK de .NET 10. Mientras se revisa la [PR 1](https://github.com/jotakv/allsetic-power-automate-engine/pull/1), usa esta rama.
+
+~~~powershell
+git clone --branch fix/round-1-engine-stabilization https://github.com/jotakv/allsetic-power-automate-engine.git
+Set-Location allsetic-power-automate-engine
+code .
+dotnet restore
+dotnet build -c Release
+dotnet test -c Release
+dotnet run -- validate schemas/flows.yaml
+~~~
+
+Configura primero [la identidad](docs/AUTHENTICATION.md), [el sandbox](docs/SANDBOX_SETUP.md) y [la referencia a conexión](docs/CONNECTION_REFERENCES.md). Estas operaciones remotas solo leen Dataverse. Export escribe una copia privada local.
+
+~~~powershell
+./scripts/Test-Connection.ps1 -Environment allsetic
+dotnet run -- inspect-solution CaseFlow --env allsetic
+dotnet run -- list-connections --env allsetic
+dotnet run -- check-dependencies schemas/flows.yaml --env allsetic
+dotnet run -- plan schemas/flows.yaml --env allsetic --json
+dotnet run -- diff schemas/flows.yaml --env allsetic --json
+dotnet run -- inspect-flow ListAccounts --env allsetic
+dotnet run -- export-flow ListAccounts --env allsetic
+~~~
+
+Los dos últimos comandos requieren un flujo existente. Aceptan también su workflowid sin YAML para recuperar una definición del diseñador. Para automatizar la lectura de JSON usa el ejecutable compilado o dotnet run --no-build después de compilar en la misma configuración. Ante errores de conexión o configuración revisa stderr y el código de salida.
+
+- [Informe vigente y criterios de aceptación](docs/ROUND_1_IMPLEMENTATION_REPORT.md)
+- [Desarrollo de plantillas](docs/TEMPLATE_DEVELOPMENT_GUIDE.md)
+- [Pruebas de integración](docs/INTEGRATION_TESTING.md)
+- [Diagnóstico](docs/TROUBLESHOOTING.md)
+- [Backlog](docs/ROADMAP.md)

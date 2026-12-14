@@ -8,7 +8,7 @@ El connector define operaciones. La connection aporta la sesión del servicio. L
 
 FlowEngine consulta por GUID estable o nombre visible para detectar colisiones. Compara tipo, categoría, identidad, solución, propietario, estado, descripción y clientdata. Plan y diff comparten la lectura y muestran rutas sin valores privados. Apply comprueba el lote antes de escribir y vuelve a leer antes de cada cambio. POST usa MSCRM.SolutionUniqueName. PATCH exige acceso de escritura, ausencia de otras soluciones personalizadas, concurrencia optimista y ETag. Nunca se llama a DELETE. Enable y disable modifican solo estado y motivo y releen el resultado.
 
-No hay transacción distribuida. Una caída tras POST puede dejar el alta realizada. Un fallo en el segundo flujo no revierte el primero. Repetir plan con los mismos GUID. Una consulta paginada bloquea el análisis para evitar inferencias parciales. La visibilidad depende de los privilegios. El servidor puede normalizar clientdata y provocar divergencia conservadora. La protección de escritura depende de la configuración local y de permisos DEV reales.
+No hay transacción distribuida. Una caída tras POST puede dejar el alta realizada. Un fallo en el segundo flujo no revierte el primero. Repetir plan con los mismos GUID. Se siguen las páginas de la misma ruta HTTPS del entorno. El análisis se bloquea ante ciclos, saltos de origen, más de 1000 páginas o 100000 filas. La visibilidad depende de los privilegios. El servidor puede normalizar clientdata y provocar divergencia conservadora. La protección de escritura depende de la configuración local y de permisos DEV reales.
 
 ## Referencias
 

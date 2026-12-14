@@ -15,3 +15,5 @@ Ejemplos ejecutables en [flows.yaml](../schemas/flows.yaml), [multiple.yaml](../
 | deployment.allowCreate, deployment.allowUpdate | Booleanos independientes. Por defecto ambos son false. |
 
 Para otra plantilla del mismo perfil duplica el JSON y modifica solo entityName, $select o $top bajo properties.definition.actions.List_rows.inputs.parameters. El YAML tiene prioridad. No se interpolan cadenas en expresiones ni identificadores. La estructura restante se compara con Services/ListRows.contract.json. Un perfil adicional necesita contrato revisado, compilador y pruebas. Evita datos personales o secretos en cualquier campo.
+
+El campo opcional profile selecciona dataverse-list-rows por defecto. Un perfil desconocido se rechaza. Los enlaces simbólicos al archivo o al directorio templates no están permitidos. Consulta [la guía de perfiles](TEMPLATE_DEVELOPMENT_GUIDE.md).

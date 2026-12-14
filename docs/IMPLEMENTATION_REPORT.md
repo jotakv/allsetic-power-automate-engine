@@ -1,5 +1,7 @@
 # ALLSETIC Power Automate Engine · informe de implementación
 
+> Registro histórico de la versión local 638d088. Para el estado actual consulta [Round 1](ROUND_1_IMPLEMENTATION_REPORT.md).
+
 14 diciembre 2026. Repositorio jotakv/allsetic-power-automate-engine. Rama local feature/solution-cloud-flows sobre f04422ea01d037c4f7990854a22384dffe07e4c9. Referencia de diseño jotakv/allsetic-dataverse-engine master 3f7578d1518be8fd48d0318ee70eed673165a49e, solo lectura. Sin publicación ni PR remota.
 
 ## Cambios
