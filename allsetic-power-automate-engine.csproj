@@ -8,6 +8,7 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Engine.Tests" />
     <EmbeddedResource Include="Services/ListRows.contract.json" LogicalName="contract" />
     <PackageReference Include="YamlDotNet" Version="18.1.1" />
     <PackageReference Include="Microsoft.Identity.Client" Version="4.93.0" />

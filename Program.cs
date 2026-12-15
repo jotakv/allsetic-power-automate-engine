@@ -9,7 +9,7 @@ try
         cancel.Cancel();
     };
     var cli = args.ToList();
-    const string usage = "connect | inspect-solution | inspect-flow | export-flow | list-connections | validate/plan/diff/apply/verify/check-dependencies <yaml> | enable/disable <name> [--schema path] | export <solution> [--env alias] [--approve-updates for apply]";
+    const string usage = "connect | inspect-solution | inspect-flow | export-flow | list-connections | validate/plan/diff/apply/verify/check-dependencies <yaml> [--flow name] | enable/disable <name> [--schema path] | export <solution> [--env alias] [--approve-updates for apply]";
     Check(cli.Count > 0, usage);
     var cmd = cli[0];
     cli.RemoveAt(0);
@@ -32,12 +32,19 @@ try
     }
 
     var env = Option("--env", "local");
+    var flowFilter = Option("--flow", "");
     var schemaPath = single ? Option("--schema", "schemas/flows.yaml") : cli.FirstOrDefault();
-    Check((single || cmd is "inspect-solution" or "list-connections" or "check-dependencies" or "validate" or "connect" or "plan" or "diff" or "apply" or "verify" or "export") && cli.Count == (cmd is "connect" or "list-connections" ? 0 : 1) && (!approve || cmd == "apply"), usage);
+    Check((single || cmd is "inspect-solution" or "list-connections" or "check-dependencies" or "validate" or "connect" or "plan" or "diff" or "apply" or "verify" or "export") && cli.Count == (cmd is "connect" or "list-connections" ? 0 : 1) && (!approve || cmd == "apply") && (flowFilter == "" || cmd is "validate" or "check-dependencies" or "plan" or "diff" or "apply" or "verify"), usage);
     Guid inspectId = default;
     var byId = (cmd is "inspect-flow" or "export-flow") && Guid.TryParseExact(cli[0],"D",out inspectId);
     var schema = byId || cmd is "export" or "connect" or "inspect-solution" or "list-connections" ? null : Schema.Load(schemaPath!);
     var flows = schema?.Flows.Select(FlowTemplateEngine.Compile).ToList() ?? [];
+    if (flowFilter != "")
+    {
+        flows = flows.Where(x => x.Flow.Name == flowFilter).ToList();
+        Check(flows.Count == 1, "Unknown flow key");
+    }
+
     if (cmd == "validate")
     {
         Console.WriteLine($"Valid offline: {flows.Count} flow(s)");

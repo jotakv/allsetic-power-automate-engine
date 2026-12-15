@@ -11,7 +11,7 @@ public static class Diagnostics
             if (links.Count != 1)
                 continue;
             var name = Key(row["connectionreferencelogicalname"]!.ToString());
-            var status = row["statecode"]?.ToString() != "0" || string.IsNullOrWhiteSpace(row["connectionid"]?.ToString()) ? "UNBOUND" : string.Equals(row["connectorid"]?.ToString(), FlowTemplateEngine.Connector, StringComparison.OrdinalIgnoreCase) ? "RESOLVED RUNTIME_UNVERIFIED" : "WRONG_CONNECTOR";
+            var status = row["statecode"]?.ToString() != "0" || string.IsNullOrWhiteSpace(row["connectionid"]?.ToString()) ? "UNBOUND" : FlowTemplateEngine.AllowedConnectors.Contains(row["connectorid"]?.ToString() ?? "") ? "RESOLVED RUNTIME_UNVERIFIED" : "WRONG_CONNECTOR";
             Console.WriteLine($"{name} {status}");
         }
     }

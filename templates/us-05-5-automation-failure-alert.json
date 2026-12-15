@@ -1,0 +1,216 @@
+{
+  "schemaVersion": "1.0.0.0",
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {},
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      },
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {},
+        "api": {
+          "name": "shared_office365"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "AL Support Notification Email (al_SupportNotificationEmail)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "al_SupportNotificationEmail"
+          }
+        },
+        "AL Environment Code (al_EnvironmentCode)": {
+          "defaultValue": "DEV",
+          "type": "String",
+          "metadata": {
+            "schemaName": "al_EnvironmentCode"
+          }
+        },
+        "AL Internal App Base Url (al_InternalAppBaseUrl)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "al_InternalAppBaseUrl"
+          }
+        },
+        "AL Notifications Enabled (al_NotificationsEnabled)": {
+          "defaultValue": "false",
+          "type": "String",
+          "metadata": {
+            "schemaName": "al_NotificationsEnabled"
+          }
+        }
+      },
+      "triggers": {
+        "When_CommunicationLog_Failed": {
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "SubscribeWebhookTrigger"
+            },
+            "parameters": {
+              "subscriptionRequest/message": 4,
+              "subscriptionRequest/entityname": "al_communicationlog",
+              "subscriptionRequest/scope": 4,
+              "subscriptionRequest/filteringattributes": "al_deliverystatus,al_attemptcount",
+              "subscriptionRequest/filterexpression": "al_deliverystatus eq 120910003"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "actions": {
+        "Scope_Try": {
+          "runAfter": {},
+          "type": "Scope",
+          "actions": {
+            "Get_CommunicationLog": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "GetItem"
+                },
+                "parameters": {
+                  "entityName": "al_communicationlogs",
+                  "recordId": "@triggerOutputs()?['body/al_communicationlogid']",
+                  "$select": "al_communicationlogid,al_name,al_idempotencykey,al_eventtype,al_channel,al_templatecode,al_deliverystatus,al_attemptcount,al_lastattempton,al_errorcategory,al_errordetail,al_correlationid,_al_requestid_value,statecode"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Check_Eligible_Failure_And_AntiLoop": {
+              "runAfter": {
+                "Get_CommunicationLog": ["Succeeded"]
+              },
+              "type": "If",
+              "expression": {
+                "and": [
+                  { "equals": ["@outputs('Get_CommunicationLog')?['body/al_deliverystatus']", 120910003] },
+                  { "equals": ["@outputs('Get_CommunicationLog')?['body/statecode']", 0] },
+                  { "not": { "equals": ["@outputs('Get_CommunicationLog')?['body/al_templatecode']", "SUPPORT_FAILURE_ALERT_V1"] } },
+                  { "equals": ["@toLower(trim(parameters('AL Notifications Enabled (al_NotificationsEnabled)')))", "true"] },
+                  { "not": { "equals": ["@empty(trim(coalesce(parameters('AL Support Notification Email (al_SupportNotificationEmail)'), '')))", true] } }
+                ]
+              },
+              "actions": {
+                "Compose_Alert_Context": {
+                  "runAfter": {},
+                  "type": "Compose",
+                  "inputs": {
+                    "environmentCode": "@if(empty(trim(coalesce(parameters('AL Environment Code (al_EnvironmentCode)'), ''))), 'DEV', trim(coalesce(parameters('AL Environment Code (al_EnvironmentCode)'), '')))",
+                    "categoryLabel": "@if(equals(outputs('Get_CommunicationLog')?['body/al_errorcategory'], 120910000), 'Transient (120910000)', if(equals(outputs('Get_CommunicationLog')?['body/al_errorcategory'], 120910001), 'Functional (120910001)', if(equals(outputs('Get_CommunicationLog')?['body/al_errorcategory'], 120910002), 'Authorization (120910002)', if(equals(outputs('Get_CommunicationLog')?['body/al_errorcategory'], 120910003), 'Contract (120910003)', 'Unknown (120910004)'))))",
+                    "sanitizedDetail": "@take(coalesce(outputs('Get_CommunicationLog')?['body/al_errordetail'], 'Sin detalle registrado'), 500)",
+                    "recordName": "@coalesce(outputs('Get_CommunicationLog')?['body/al_name'], outputs('Get_CommunicationLog')?['body/al_communicationlogid'])"
+                  }
+                },
+                "Send_Support_Failure_Alert_Email": {
+                  "runAfter": {
+                    "Compose_Alert_Context": ["Succeeded"]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+                      "connectionName": "shared_office365",
+                      "operationId": "SendEmailV2"
+                    },
+                    "parameters": {
+                      "emailMessage/To": "@trim(parameters('AL Support Notification Email (al_SupportNotificationEmail)'))",
+                      "emailMessage/Subject": "@concat('[CaseFlow][', outputs('Compose_Alert_Context')?['environmentCode'], '] Fallo de automatización — ', outputs('Compose_Alert_Context')?['recordName'])",
+                      "emailMessage/Body": "@concat('<p>Se ha registrado un fallo de automatización en <strong>CaseFlow (', outputs('Compose_Alert_Context')?['environmentCode'], ')</strong>.</p><p><strong>Registro:</strong> ', outputs('Compose_Alert_Context')?['recordName'], '<br/><strong>Clave de idempotencia:</strong> ', coalesce(outputs('Get_CommunicationLog')?['body/al_idempotencykey'], 'N/D'), '<br/><strong>Correlation ID (Run):</strong> ', coalesce(outputs('Get_CommunicationLog')?['body/al_correlationid'], 'N/D'), '<br/><strong>Categoría de error:</strong> ', outputs('Compose_Alert_Context')?['categoryLabel'], '<br/><strong>Intentos:</strong> ', string(coalesce(outputs('Get_CommunicationLog')?['body/al_attemptcount'], 1)), '<br/><strong>Último intento (UTC):</strong> ', coalesce(outputs('Get_CommunicationLog')?['body/al_lastattempton'], 'N/D'), '<br/><strong>Detalle saneado:</strong> ', outputs('Compose_Alert_Context')?['sanitizedDetail'], '</p><p><a href=\"', parameters('AL Internal App Base Url (al_InternalAppBaseUrl)'), '?etn=al_communicationlog&id=', outputs('Get_CommunicationLog')?['body/al_communicationlogid'], '\">Abrir registro de comunicación en CaseFlow</a></p><p><em>Aviso operativo: siga docs/sdd/epic-05/RUNBOOK_RECOVERY.md antes de reintentar para no duplicar operaciones de negocio.</em></p>')"
+                    },
+                    "retryPolicy": {
+                      "type": "none"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Scope_Catch": {
+          "runAfter": {
+            "Scope_Try": ["Failed", "TimedOut"]
+          },
+          "type": "Scope",
+          "actions": {
+            "Filter_Failed_Actions": {
+              "runAfter": {},
+              "type": "Query",
+              "inputs": {
+                "from": "@result('Scope_Try')",
+                "where": "@or(equals(item()?['status'], 'Failed'), equals(item()?['status'], 'TimedOut'))"
+              }
+            },
+            "Compose_Sanitized_Alert_Error": {
+              "runAfter": {
+                "Filter_Failed_Actions": ["Succeeded"]
+              },
+              "type": "Compose",
+              "inputs": {
+                "runId": "@workflow()?['run']?['name']",
+                "communicationLogId": "@triggerOutputs()?['body/al_communicationlogid']",
+                "failedAction": "@coalesce(first(body('Filter_Failed_Actions'))?['name'], 'Scope_Try')",
+                "statusCode": "@coalesce(first(body('Filter_Failed_Actions'))?['outputs']?['statusCode'], 0)",
+                "detail": "@take(coalesce(first(body('Filter_Failed_Actions'))?['error']?['message'], 'Support failure alert failed without recursion'), 500)"
+              }
+            }
+          }
+        },
+        "Scope_Finally": {
+          "runAfter": {
+            "Scope_Catch": ["Succeeded", "Failed", "Skipped", "TimedOut"]
+          },
+          "type": "Scope",
+          "actions": {
+            "Check_If_Failed": {
+              "runAfter": {},
+              "type": "If",
+              "expression": {
+                "not": {
+                  "equals": ["@actions('Scope_Catch')?['status']", "Skipped"]
+                }
+              },
+              "actions": {
+                "Terminate_Failed": {
+                  "runAfter": {},
+                  "type": "Terminate",
+                  "inputs": {
+                    "runStatus": "Failed",
+                    "runError": {
+                      "code": "CaseFlowSupportAlertFailed",
+                      "message": "Support failure alert flow failed. Inspect Power Automate Run History."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

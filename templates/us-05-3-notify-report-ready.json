@@ -1,0 +1,538 @@
+{
+  "schemaVersion": "1.0.0.0",
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {},
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      },
+      "shared_office365": {
+        "runtimeSource": "embedded",
+        "connection": {},
+        "api": {
+          "name": "shared_office365"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "al_InternalAppBaseUrl (al_InternalAppBaseUrl)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "al_InternalAppBaseUrl"
+          }
+        },
+        "al_NotificationsEnabled (al_NotificationsEnabled)": {
+          "defaultValue": "false",
+          "type": "String",
+          "metadata": {
+            "schemaName": "al_NotificationsEnabled"
+          }
+        }
+      },
+      "triggers": {
+        "When_WorkReport_Submitted": {
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "host": {
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "SubscribeWebhookTrigger"
+            },
+            "parameters": {
+              "subscriptionRequest/message": 4,
+              "subscriptionRequest/entityname": "al_workreport",
+              "subscriptionRequest/scope": 4,
+              "subscriptionRequest/filteringattributes": "al_reportstatus",
+              "subscriptionRequest/filterexpression": "al_reportstatus eq 120910001"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      },
+      "actions": {
+        "Scope_Try": {
+          "runAfter": {},
+          "type": "Scope",
+          "actions": {
+            "Get_WorkReport": {
+              "runAfter": {},
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "GetItem"
+                },
+                "parameters": {
+                  "entityName": "al_workreports",
+                  "recordId": "@triggerOutputs()?['body/al_workreportid']",
+                  "$select": "al_workreportid,al_name,al_versionnumber,al_reportstatus,al_result,al_summary,al_submittedon,_al_workitemid_value,statecode"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "Check_Submitted_Not_Draft": {
+              "runAfter": {
+                "Get_WorkReport": ["Succeeded"]
+              },
+              "type": "If",
+              "expression": {
+                "and": [
+                  { "equals": ["@outputs('Get_WorkReport')?['body/al_reportstatus']", 120910001] },
+                  { "equals": ["@outputs('Get_WorkReport')?['body/statecode']", 0] },
+                  { "not": { "equals": ["@outputs('Get_WorkReport')?['body/al_submittedon']", null] } },
+                  { "not": { "equals": ["@outputs('Get_WorkReport')?['body/_al_workitemid_value']", null] } },
+                  { "not": { "equals": ["@empty(trim(coalesce(outputs('Get_WorkReport')?['body/al_summary'], '')))", true] } }
+                ]
+              },
+              "actions": {
+                "Get_WorkItem": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "GetItem"
+                    },
+                    "parameters": {
+                      "entityName": "al_workitems",
+                      "recordId": "@outputs('Get_WorkReport')?['body/_al_workitemid_value']",
+                      "$select": "al_workitemid,al_name,al_requiresreview,_al_requestid_value"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Get_Request": {
+                  "runAfter": {
+                    "Get_WorkItem": ["Succeeded"]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "GetItem"
+                    },
+                    "parameters": {
+                      "entityName": "al_requests",
+                      "recordId": "@outputs('Get_WorkItem')?['body/_al_requestid_value']",
+                      "$select": "al_requestid,al_requestnumber,al_name,_al_requesttypeid_value,_ownerid_value"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Compose_IdempotencyKey": {
+                  "runAfter": {
+                    "Get_Request": ["Succeeded"]
+                  },
+                  "type": "Compose",
+                  "inputs": "@concat('REPORT_READY|', outputs('Get_WorkReport')?['body/al_workreportid'], '|v', outputs('Get_WorkReport')?['body/al_versionnumber'], '|EMAIL')"
+                },
+                "List_Existing_CommunicationLog": {
+                  "runAfter": {
+                    "Compose_IdempotencyKey": ["Succeeded"]
+                  },
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "ListRecords"
+                    },
+                    "parameters": {
+                      "entityName": "al_communicationlogs",
+                      "$select": "al_communicationlogid,al_deliverystatus,al_errorcategory,al_attemptcount",
+                      "$filter": "al_idempotencykey eq '@{outputs('Compose_IdempotencyKey')}'",
+                      "$top": 1
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "Check_Should_Process": {
+                  "runAfter": {
+                    "List_Existing_CommunicationLog": ["Succeeded"]
+                  },
+                  "type": "If",
+                  "expression": {
+                    "or": [
+                      { "equals": ["@length(outputs('List_Existing_CommunicationLog')?['body/value'])", 0] },
+                      {
+                        "and": [
+                          { "equals": ["@first(outputs('List_Existing_CommunicationLog')?['body/value'])?['al_deliverystatus']", 120910003] },
+                          { "equals": ["@first(outputs('List_Existing_CommunicationLog')?['body/value'])?['al_errorcategory']", 120910000] }
+                        ]
+                      }
+                    ]
+                  },
+                  "actions": {
+                    "List_Active_Reviewer_Assignments": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "ListRecords"
+                        },
+                        "parameters": {
+                          "entityName": "al_assignments",
+                          "$select": "al_assignmentid,al_assignmentrole,_al_assigneeuserid_value,_al_assigneeteamid_value,al_sequence",
+                          "$filter": "_al_requestid_value eq @{outputs('Get_Request')?['body/al_requestid']} and al_assignmentstatus eq 120910000 and statecode eq 0 and (al_assignmentrole eq 120910003 or al_assignmentrole eq 120910000)",
+                          "$orderby": "al_assignmentrole desc, al_sequence desc",
+                          "$top": 10
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "Get_RequestType": {
+                      "runAfter": {
+                        "List_Active_Reviewer_Assignments": ["Succeeded"]
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "GetItem"
+                        },
+                        "parameters": {
+                          "entityName": "al_requesttypes",
+                          "recordId": "@outputs('Get_Request')?['body/_al_requesttypeid_value']",
+                          "$select": "al_requesttypeid,_al_defaultofficerteamid_value"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "Compose_Target_Reviewer": {
+                      "runAfter": {
+                        "Get_RequestType": ["Succeeded"]
+                      },
+                      "type": "Compose",
+                      "inputs": {
+                        "userId": "@first(outputs('List_Active_Reviewer_Assignments')?['body/value'])?['_al_assigneeuserid_value']",
+                        "teamId": "@coalesce(first(outputs('List_Active_Reviewer_Assignments')?['body/value'])?['_al_assigneeteamid_value'], outputs('Get_RequestType')?['body/_al_defaultofficerteamid_value'])"
+                      }
+                    },
+                    "List_Reviewer_Users": {
+                      "runAfter": {
+                        "Compose_Target_Reviewer": ["Succeeded"]
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "ListRecords"
+                        },
+                        "parameters": {
+                          "entityName": "systemusers",
+                          "$select": "systemuserid,internalemailaddress",
+                          "$filter": "@if(not(empty(outputs('Compose_Target_Reviewer')?['userId'])), concat('systemuserid eq ', outputs('Compose_Target_Reviewer')?['userId'], ' and isdisabled eq false and internalemailaddress ne null'), if(not(empty(outputs('Compose_Target_Reviewer')?['teamId'])), concat('isdisabled eq false and internalemailaddress ne null and teammembership_association/any(t:t/teamid eq ', outputs('Compose_Target_Reviewer')?['teamId'], ')'), concat('systemuserid eq ', outputs('Get_Request')?['body/_ownerid_value'], ' and isdisabled eq false and internalemailaddress ne null')))",
+                          "$top": 50
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    },
+                    "Select_Reviewer_Emails": {
+                      "runAfter": {
+                        "List_Reviewer_Users": ["Succeeded"]
+                      },
+                      "type": "Select",
+                      "inputs": {
+                        "from": "@outputs('List_Reviewer_Users')?['body/value']",
+                        "select": "@toLower(trim(item()?['internalemailaddress']))"
+                      }
+                    },
+                    "Compose_Recipients": {
+                      "runAfter": {
+                        "Select_Reviewer_Emails": ["Succeeded"]
+                      },
+                      "type": "Compose",
+                      "inputs": "@join(union(body('Select_Reviewer_Emails'), body('Select_Reviewer_Emails')), ';')"
+                    },
+                    "Check_Has_Reviewer_Email": {
+                      "runAfter": {
+                        "Compose_Recipients": ["Succeeded"]
+                      },
+                      "type": "If",
+                      "expression": {
+                        "not": { "equals": ["@empty(trim(string(outputs('Compose_Recipients'))))", true] }
+                      },
+                      "actions": {
+                        "Check_Create_Or_Retry_Log": {
+                          "runAfter": {},
+                          "type": "If",
+                          "expression": {
+                            "equals": ["@length(outputs('List_Existing_CommunicationLog')?['body/value'])", 0]
+                          },
+                          "actions": {
+                            "Create_Communication_Log": {
+                              "runAfter": {},
+                              "type": "OpenApiConnection",
+                              "inputs": {
+                                "host": {
+                                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                                  "connectionName": "shared_commondataserviceforapps",
+                                  "operationId": "CreateRecord"
+                                },
+                                "parameters": {
+                                  "entityName": "al_communicationlogs",
+                                  "item/al_name": "@concat('Report Ready v', outputs('Get_WorkReport')?['body/al_versionnumber'], ' - ', coalesce(outputs('Get_Request')?['body/al_requestnumber'], outputs('Get_Request')?['body/al_requestid']))",
+                                  "item/al_idempotencykey": "@outputs('Compose_IdempotencyKey')",
+                                  "item/al_requestid@odata.bind": "@concat('/al_requests(', outputs('Get_Request')?['body/al_requestid'], ')')",
+                                  "item/al_eventtype": 120910005,
+                                  "item/al_channel": 120910003,
+                                  "item/al_recipientemail": "@outputs('Compose_Recipients')",
+                                  "item/al_templatecode": "REPORT_READY_EMAIL_V1",
+                                  "item/al_deliverystatus": "@if(and(equals(toLower(trim(parameters('al_NotificationsEnabled (al_NotificationsEnabled)'))), 'true'), not(equals(outputs('Get_WorkItem')?['body/al_requiresreview'], false))), 120910001, 120910004)",
+                                  "item/al_attemptcount": 1,
+                                  "item/al_lastattempton": "@utcNow()",
+                                  "item/al_correlationid": "@workflow()?['run']?['name']"
+                                },
+                                "authentication": "@parameters('$authentication')"
+                              }
+                            }
+                          },
+                          "else": {
+                            "actions": {
+                              "Claim_Retry_Communication_Log": {
+                                "runAfter": {},
+                                "type": "OpenApiConnection",
+                                "inputs": {
+                                  "host": {
+                                    "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                                    "connectionName": "shared_commondataserviceforapps",
+                                    "operationId": "UpdateOnlyRecord"
+                                  },
+                                  "parameters": {
+                                    "entityName": "al_communicationlogs",
+                                    "recordId": "@first(outputs('List_Existing_CommunicationLog')?['body/value'])?['al_communicationlogid']",
+                                    "item/al_deliverystatus": 120910001,
+                                    "item/al_attemptcount": "@add(coalesce(first(outputs('List_Existing_CommunicationLog')?['body/value'])?['al_attemptcount'], 0), 1)",
+                                    "item/al_lastattempton": "@utcNow()",
+                                    "item/al_correlationid": "@workflow()?['run']?['name']"
+                                  },
+                                  "authentication": "@parameters('$authentication')"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Compose_Log_Id": {
+                          "runAfter": {
+                            "Check_Create_Or_Retry_Log": ["Succeeded"]
+                          },
+                          "type": "Compose",
+                          "inputs": "@coalesce(outputs('Create_Communication_Log')?['body/al_communicationlogid'], first(outputs('List_Existing_CommunicationLog')?['body/value'])?['al_communicationlogid'])"
+                        },
+                        "Check_Notifications_Enabled": {
+                          "runAfter": {
+                            "Compose_Log_Id": ["Succeeded"]
+                          },
+                          "type": "If",
+                          "expression": {
+                            "and": [
+                              { "equals": ["@toLower(trim(parameters('al_NotificationsEnabled (al_NotificationsEnabled)')))", "true"] },
+                              { "not": { "equals": ["@outputs('Get_WorkItem')?['body/al_requiresreview']", false] } }
+                            ]
+                          },
+                          "actions": {
+                            "Send_Report_Ready_Email": {
+                              "runAfter": {},
+                              "type": "OpenApiConnection",
+                              "inputs": {
+                                "host": {
+                                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_office365",
+                                  "connectionName": "shared_office365",
+                                  "operationId": "SendEmailV2"
+                                },
+                                "parameters": {
+                                  "emailMessage/To": "@outputs('Compose_Recipients')",
+                                  "emailMessage/Subject": "@concat('[CaseFlow] Informe técnico listo para revisión (v', outputs('Get_WorkReport')?['body/al_versionnumber'], ') — ', coalesce(outputs('Get_Request')?['body/al_requestnumber'], outputs('Get_Request')?['body/al_requestid']))",
+                                  "emailMessage/Body": "@concat('<p>Un informe técnico ha sido enviado y está listo para revisión.</p><p><strong>Referencia:</strong> ', coalesce(outputs('Get_Request')?['body/al_requestnumber'], outputs('Get_Request')?['body/al_requestid']), '<br/><strong>Trabajo técnico:</strong> ', coalesce(outputs('Get_WorkItem')?['body/al_name'], ''), '<br/><strong>Versión del informe:</strong> v', outputs('Get_WorkReport')?['body/al_versionnumber'], '<br/><strong>Resumen:</strong> ', coalesce(outputs('Get_WorkReport')?['body/al_summary'], ''), '</p><p><a href=\"', parameters('al_InternalAppBaseUrl (al_InternalAppBaseUrl)'), '?etn=al_workreport&id=', outputs('Get_WorkReport')?['body/al_workreportid'], '\">Revisar informe en CaseFlow</a></p>')"
+                                },
+                                "retryPolicy": {
+                                  "type": "none"
+                                },
+                                "authentication": "@parameters('$authentication')"
+                              }
+                            },
+                            "Mark_Communication_Sent": {
+                              "runAfter": {
+                                "Send_Report_Ready_Email": ["Succeeded"]
+                              },
+                              "type": "OpenApiConnection",
+                              "inputs": {
+                                "host": {
+                                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                                  "connectionName": "shared_commondataserviceforapps",
+                                  "operationId": "UpdateOnlyRecord"
+                                },
+                                "parameters": {
+                                  "entityName": "al_communicationlogs",
+                                  "recordId": "@outputs('Compose_Log_Id')",
+                                  "item/al_deliverystatus": 120910002,
+                                  "item/al_senton": "@utcNow()",
+                                  "item/al_errordetail": ""
+                                },
+                                "authentication": "@parameters('$authentication')"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Log_Missing_Reviewer_Email": {
+                            "runAfter": {},
+                            "type": "OpenApiConnection",
+                            "inputs": {
+                              "host": {
+                                "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                                "connectionName": "shared_commondataserviceforapps",
+                                "operationId": "CreateRecord"
+                              },
+                              "parameters": {
+                                "entityName": "al_communicationlogs",
+                                "item/al_name": "@concat('Report Ready Missing Reviewer - ', coalesce(outputs('Get_Request')?['body/al_requestnumber'], outputs('Get_Request')?['body/al_requestid']))",
+                                "item/al_idempotencykey": "@outputs('Compose_IdempotencyKey')",
+                                "item/al_requestid@odata.bind": "@concat('/al_requests(', outputs('Get_Request')?['body/al_requestid'], ')')",
+                                "item/al_eventtype": 120910005,
+                                "item/al_channel": 120910003,
+                                "item/al_templatecode": "REPORT_READY_EMAIL_V1",
+                                "item/al_deliverystatus": 120910003,
+                                "item/al_errorcategory": 120910001,
+                                "item/al_errordetail": "No authorized active reviewer email resolved.",
+                                "item/al_attemptcount": 1,
+                                "item/al_lastattempton": "@utcNow()",
+                                "item/al_correlationid": "@workflow()?['run']?['name']"
+                              },
+                              "authentication": "@parameters('$authentication')"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Scope_Catch": {
+          "runAfter": {
+            "Scope_Try": ["Failed", "TimedOut"]
+          },
+          "type": "Scope",
+          "actions": {
+            "Filter_Failed_Actions": {
+              "runAfter": {},
+              "type": "Query",
+              "inputs": {
+                "from": "@result('Scope_Try')",
+                "where": "@or(equals(item()?['status'], 'Failed'), equals(item()?['status'], 'TimedOut'))"
+              }
+            },
+            "Compose_Sanitized_Error": {
+              "runAfter": {
+                "Filter_Failed_Actions": ["Succeeded"]
+              },
+              "type": "Compose",
+              "inputs": {
+                "category": "@if(contains(createArray(408, 429, 500, 502, 503, 504), coalesce(first(body('Filter_Failed_Actions'))?['outputs']?['statusCode'], 0)), 120910000, if(contains(createArray(401, 403), coalesce(first(body('Filter_Failed_Actions'))?['outputs']?['statusCode'], 0)), 120910002, if(equals(coalesce(first(body('Filter_Failed_Actions'))?['outputs']?['statusCode'], 0), 400), 120910003, if(contains(createArray(404, 422), coalesce(first(body('Filter_Failed_Actions'))?['outputs']?['statusCode'], 0)), 120910001, 120910004))))",
+                "detail": "@take(concat(coalesce(first(body('Filter_Failed_Actions'))?['name'], 'Scope_Try'), ': ', coalesce(first(body('Filter_Failed_Actions'))?['error']?['message'], 'Work report ready notification failed')), 500)"
+              }
+            },
+            "Check_Claimed_Log_Exists": {
+              "runAfter": {
+                "Compose_Sanitized_Error": ["Succeeded"]
+              },
+              "type": "If",
+              "expression": {
+                "not": { "equals": ["@outputs('Compose_Log_Id')", null] }
+              },
+              "actions": {
+                "Update_Communication_Failed": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps",
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "UpdateOnlyRecord"
+                    },
+                    "parameters": {
+                      "entityName": "al_communicationlogs",
+                      "recordId": "@outputs('Compose_Log_Id')",
+                      "item/al_deliverystatus": 120910003,
+                      "item/al_errorcategory": "@outputs('Compose_Sanitized_Error')?['category']",
+                      "item/al_errordetail": "@outputs('Compose_Sanitized_Error')?['detail']",
+                      "item/al_lastattempton": "@utcNow()",
+                      "item/al_correlationid": "@workflow()?['run']?['name']"
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {
+                  "Compose_Failure_Fallback": {
+                    "runAfter": {},
+                    "type": "Compose",
+                    "inputs": "@outputs('Compose_Sanitized_Error')"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Scope_Finally": {
+          "runAfter": {
+            "Scope_Catch": ["Succeeded", "Failed", "Skipped", "TimedOut"]
+          },
+          "type": "Scope",
+          "actions": {
+            "Check_If_Failed": {
+              "runAfter": {},
+              "type": "If",
+              "expression": {
+                "not": {
+                  "equals": ["@actions('Scope_Catch')?['status']", "Skipped"]
+                }
+              },
+              "actions": {
+                "Terminate_Failed": {
+                  "runAfter": {},
+                  "type": "Terminate",
+                  "inputs": {
+                    "runStatus": "Failed",
+                    "runError": {
+                      "code": "CaseFlowReportNotifyFailed",
+                      "message": "Work report notification failed. Inspect al_communicationlog using correlationId."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

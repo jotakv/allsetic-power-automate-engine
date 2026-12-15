@@ -1,0 +1,214 @@
+version: 1
+solution:
+  name: CaseFlow
+flows:
+  - name: RequestSubmittedAutoAssign
+    id: 102db9f7-3301-43ef-8d5c-644e2ff16b62
+    displayName: AL Request Submitted Auto Assign
+    description: US-05.1 Auto-assign submitted requests using active rules or default officer team via al_AssignCaseWork
+    type: automated
+    profile: caseflow-automated-dataverse
+    template: templates/us-05-1-request-submitted-auto-assign.json
+    parameters:
+      triggerEntity: al_request
+      triggerFilterAttributes: al_requeststatus
+      triggerFilterExpression: "al_requeststatus eq 120910001"
+      customApiName: al_AssignCaseWork
+      templateCode: AUTO_ASSIGN_NO_RULE
+    connectionReferences:
+      dataverse:
+        logicalName: al_sharedcommondataserviceforapps
+    dependencies:
+      entities:
+        - entitySet: al_requests
+          columns: [al_requestid, al_requestnumber, al_name, al_requeststatus, al_routingkey, al_submittedon]
+        - entitySet: al_requesttypes
+          columns: [al_requesttypeid, al_code, al_name, al_isactive, al_validfrom, al_validto]
+        - entitySet: al_assignmentrules
+          columns: [al_assignmentruleid, al_name, al_assignmentrole, al_routingkey, al_sortorder, al_isactive, al_validfrom, al_validto]
+        - entitySet: al_communicationlogs
+          columns: [al_name, al_idempotencykey, al_eventtype, al_channel, al_templatecode, al_deliverystatus, al_attemptcount, al_lastattempton, al_errorcategory, al_errordetail, al_correlationid]
+          requireWrite: true
+      alternateKeys:
+        - entity: al_communicationlog
+          key: al_comm_idempotency_key
+        - entity: al_assignment
+          key: al_assign_key_unique
+      customApis:
+        - al_AssignCaseWork
+    activation:
+      desiredState: disabled
+    deployment:
+      allowCreate: true
+      allowUpdate: false
+
+  - name: TechAssignmentNotify
+    id: 2bf144e9-1696-479d-823a-ced4a70fd681
+    displayName: AL Tech Assignment Notify
+    description: US-05.2 Notify assigned technician or team members on active technical work assignment
+    type: automated
+    profile: caseflow-automated-notify
+    template: templates/us-05-2-notify-tech-assignment.json
+    parameters:
+      triggerEntity: al_assignment
+      triggerFilterAttributes: al_assignmentstatus,al_assignmentrole,al_workitemid
+      triggerFilterExpression: "al_assignmentrole eq 120910001 and al_assignmentstatus eq 120910000 and _al_workitemid_value ne null"
+      templateCode: TECH_ASSIGNMENT_EMAIL_V1
+    connectionReferences:
+      dataverse:
+        logicalName: al_sharedcommondataserviceforapps
+      office365:
+        logicalName: al_sharedoffice365_notifications
+    environmentVariables:
+      - al_InternalAppBaseUrl
+      - al_NotificationsEnabled
+    dependencies:
+      entities:
+        - entitySet: al_assignments
+          columns: [al_assignmentid, al_assignmentrole, al_assignmentstatus, al_reason]
+        - entitySet: al_workitems
+          columns: [al_workitemid, al_name, al_workitemstatus, al_priority, al_dueon, al_sequence]
+        - entitySet: al_requests
+          columns: [al_requestid, al_requestnumber, al_name, al_priority]
+        - entitySet: systemusers
+          columns: [systemuserid, internalemailaddress, isdisabled]
+        - entitySet: al_communicationlogs
+          columns: [al_name, al_idempotencykey, al_eventtype, al_channel, al_recipientemail, al_templatecode, al_deliverystatus, al_attemptcount, al_lastattempton, al_senton, al_errorcategory, al_errordetail, al_correlationid]
+          requireWrite: true
+      alternateKeys:
+        - entity: al_communicationlog
+          key: al_comm_idempotency_key
+    activation:
+      desiredState: disabled
+    deployment:
+      allowCreate: true
+      allowUpdate: false
+
+  - name: WorkReportSubmittedNotifyReviewer
+    id: 44493c1e-9391-4dcf-a10e-8fd2e758e1d6
+    displayName: AL Work Report Submitted Notify Reviewer
+    description: US-05.3 Notify authorized reviewer when a technical work report version is submitted
+    type: automated
+    profile: caseflow-automated-notify
+    template: templates/us-05-3-notify-report-ready.json
+    parameters:
+      triggerEntity: al_workreport
+      triggerFilterAttributes: al_reportstatus
+      triggerFilterExpression: "al_reportstatus eq 120910001"
+      templateCode: REPORT_READY_EMAIL_V1
+    connectionReferences:
+      dataverse:
+        logicalName: al_sharedcommondataserviceforapps
+      office365:
+        logicalName: al_sharedoffice365_notifications
+    environmentVariables:
+      - al_InternalAppBaseUrl
+      - al_NotificationsEnabled
+    dependencies:
+      entities:
+        - entitySet: al_workreports
+          columns: [al_workreportid, al_name, al_versionnumber, al_reportstatus, al_result, al_summary, al_submittedon]
+        - entitySet: al_workitems
+          columns: [al_workitemid, al_name, al_requiresreview]
+        - entitySet: al_requests
+          columns: [al_requestid, al_requestnumber, al_name]
+        - entitySet: al_assignments
+          columns: [al_assignmentid, al_assignmentrole, al_assignmentstatus, al_sequence]
+        - entitySet: al_communicationlogs
+          columns: [al_name, al_idempotencykey, al_eventtype, al_channel, al_recipientemail, al_templatecode, al_deliverystatus, al_attemptcount, al_lastattempton, al_senton, al_errorcategory, al_errordetail, al_correlationid]
+          requireWrite: true
+      alternateKeys:
+        - entity: al_workreport
+          key: al_wr_item_ver_key
+        - entity: al_communicationlog
+          key: al_comm_idempotency_key
+    activation:
+      desiredState: disabled
+    deployment:
+      allowCreate: true
+      allowUpdate: false
+
+  - name: ResolutionPublishedNotifyApplicant
+    id: 2c3ca528-8d19-4bc4-9248-e23b09a84e01
+    displayName: AL Resolution Published Notify Applicant
+    description: US-05.4 Notify citizen applicant with public resolution message and portal link once published
+    type: automated
+    profile: caseflow-automated-notify
+    template: templates/us-05-4-notify-resolution.json
+    parameters:
+      triggerEntity: al_resolution
+      triggerFilterAttributes: al_ispublished,al_iscurrent
+      triggerFilterExpression: "al_ispublished eq true and al_iscurrent eq true"
+      templateCode: RESOLUTION_PUBLIC_EMAIL_V1
+    connectionReferences:
+      dataverse:
+        logicalName: al_sharedcommondataserviceforapps
+      office365:
+        logicalName: al_sharedoffice365_notifications
+    environmentVariables:
+      - al_PortalBaseUrl
+      - al_NotificationsEnabled
+    forbiddenColumns:
+      - al_internalnotes
+      - al_reason
+      - al_findings
+      - al_comments
+      - al_returnreason
+    dependencies:
+      entities:
+        - entitySet: al_resolutions
+          columns: [al_resolutionid, al_decision, al_publicmessage, al_decidedon, al_effectivefrom, al_effectiveto, al_versionnumber, al_iscurrent, al_ispublished, al_publishedon]
+        - entitySet: al_requests
+          columns: [al_requestid, al_requestnumber, al_name, al_requeststatus]
+        - entitySet: al_requesttypes
+          columns: [al_requesttypeid, al_name]
+        - entitySet: contacts
+          columns: [contactid, fullname, emailaddress1]
+        - entitySet: al_communicationlogs
+          columns: [al_name, al_idempotencykey, al_eventtype, al_channel, al_recipientemail, al_templatecode, al_deliverystatus, al_attemptcount, al_lastattempton, al_senton, al_errorcategory, al_errordetail, al_correlationid]
+          requireWrite: true
+      alternateKeys:
+        - entity: al_communicationlog
+          key: al_comm_idempotency_key
+    activation:
+      desiredState: disabled
+    deployment:
+      allowCreate: true
+      allowUpdate: false
+
+  - name: AutomationFailureAlertSupport
+    id: a1f5f1f6-a799-46bf-9098-4c460f4c3c2a
+    displayName: AL Automation Failure Alert Support
+    description: US-05.5 Notify internal support mailbox when an automation failure is logged in Communication Log
+    type: automated
+    profile: caseflow-automated-notify
+    template: templates/us-05-5-automation-failure-alert.json
+    parameters:
+      triggerEntity: al_communicationlog
+      triggerFilterAttributes: al_deliverystatus,al_attemptcount
+      triggerFilterExpression: "al_deliverystatus eq 120910003"
+      templateCode: SUPPORT_FAILURE_ALERT_V1
+    connectionReferences:
+      dataverse:
+        logicalName: al_sharedcommondataserviceforapps
+      office365:
+        logicalName: al_sharedoffice365_notifications
+    environmentVariables:
+      - al_SupportNotificationEmail
+      - al_EnvironmentCode
+      - al_InternalAppBaseUrl
+      - al_NotificationsEnabled
+    forbiddenColumns:
+      - al_internalnotes
+      - al_recipientemail
+      - emailaddress1
+      - al_applicantcontactid
+    dependencies:
+      entities:
+        - entitySet: al_communicationlogs
+          columns: [al_communicationlogid, al_name, al_idempotencykey, al_eventtype, al_channel, al_templatecode, al_deliverystatus, al_attemptcount, al_lastattempton, al_errorcategory, al_errordetail, al_correlationid]
+    activation:
+      desiredState: disabled
+    deployment:
+      allowCreate: true
+      allowUpdate: false
