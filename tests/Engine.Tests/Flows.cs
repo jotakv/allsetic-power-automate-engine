@@ -171,6 +171,19 @@ public sealed class Flows
     }
 
     [Fact]
+    public async Task ConnectionAuthorizationErrorSurfacesSafeCodeWithoutLeakingBody()
+    {
+        var db = new Server
+        {
+            Mode = "conn-auth"
+        };
+        var error = await Assert.ThrowsAsync<Block>(() => db.Engine().Inspect());
+        Assert.Contains("CONNECTION_AUTH_FAILED", error.Message);
+        Assert.Contains("code=0x80040265", error.Message);
+        Assert.DoesNotContain("secret-test-marker", error.Message);
+    }
+
+    [Fact]
     public async Task FailedPostconditionStopsApply()
     {
         var db = new Server
@@ -205,6 +218,11 @@ sealed class Server : HttpMessageHandler
             return new(HttpStatusCode.Forbidden)
             {
                 Content = new StringContent("secret-test-marker")
+            };
+        if (Mode == "conn-auth")
+            return new(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent("{\"error\":{\"code\":\"0x80040265\",\"message\":\"ConnectionAuthorizationFailed secret-test-marker\"}}")
             };
         if (req.Method != HttpMethod.Get)
         {

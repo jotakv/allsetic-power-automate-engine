@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 
 namespace Allsetic.PowerAutomate;
 public sealed class DataverseApi(HttpClient http, CancellationToken cancellation = default, Func<TimeSpan, CancellationToken, Task>? delay = null)
@@ -36,7 +37,7 @@ public sealed class DataverseApi(HttpClient http, CancellationToken cancellation
                     continue;
                 }
 
-                Success(response);
+                await Success(response, cancellation);
                 return JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellation))!;
             }
             catch (Exception e)when (e is HttpRequestException or OperationCanceledException && !cancellation.IsCancellationRequested)
@@ -48,7 +49,7 @@ public sealed class DataverseApi(HttpClient http, CancellationToken cancellation
         }
     }
 
-    static void Success(HttpResponseMessage r)
+    static async Task Success(HttpResponseMessage r, CancellationToken cancellation)
     {
         if (r.IsSuccessStatusCode)
             return;
@@ -62,8 +63,25 @@ public sealed class DataverseApi(HttpClient http, CancellationToken cancellation
             408 or 429 or >= 500 => "WAIT transient response",
             _ => "BLOCKED unexpected Dataverse response"
         };
+        var odataCode = "";
+        try
+        {
+            var body = await r.Content.ReadAsStringAsync(cancellation);
+            if (!string.IsNullOrWhiteSpace(body) && body.TrimStart().StartsWith('{'))
+            {
+                var err = JsonNode.Parse(body)?["error"] as JsonObject;
+                var rawCode = err?["code"]?.ToString() ?? "";
+                if (Regex.IsMatch(rawCode, @"\A0x[0-9a-fA-F]{8}\z"))
+                    odataCode = $" code={rawCode}";
+                var rawMsg = err?["message"]?.ToString() ?? "";
+                if (rawMsg.Contains("ConnectionAuthorizationFailed", StringComparison.Ordinal))
+                    reason = "BLOCKED CONNECTION_AUTH_FAILED caller lacks permission on target connection (share connection with this identity or create it under the same identity)";
+            }
+        }
+        catch (JsonException) { }
+
         var trace = r.Headers.TryGetValues("x-ms-service-request-id", out var values) && Guid.TryParse(values.FirstOrDefault(), out var guid) ? $" request={guid}" : "";
-        throw new Block($"{reason} HTTP {code}{trace}");
+        throw new Block($"{reason} HTTP {code}{odataCode}{trace}");
     }
 
     public async Task<List<JsonNode>> Rows(string set, string select, string filter)
@@ -106,7 +124,7 @@ public sealed class DataverseApi(HttpClient http, CancellationToken cancellation
             using var response = await http.SendAsync(request, cancellation);
             if ((int)response.StatusCode >= 500 || (int)response.StatusCode == 408)
                 throw new UncertainWrite();
-            Success(response);
+            await Success(response, cancellation);
         }
         catch (Exception e)when (e is HttpRequestException or OperationCanceledException && !cancellation.IsCancellationRequested)
         {
