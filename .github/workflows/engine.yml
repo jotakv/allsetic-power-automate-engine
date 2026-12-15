@@ -18,6 +18,7 @@ jobs:
       - run: dotnet run -- validate schemas/connections.yaml
       - run: dotnet run -- validate schemas/flows-with-connections.yaml
       - run: dotnet run -- validate schemas/service-principal.yaml
+      - run: dotnet run -- validate schemas/runtime-only.yaml
       - run: dotnet run -- validate schemas/caseflow-epic05.yaml
       - run: dotnet list allsetic-power-automate-engine.slnx package --vulnerable --include-transitive
       - name: Check for tracked local configuration
