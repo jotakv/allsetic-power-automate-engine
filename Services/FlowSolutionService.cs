@@ -1,5 +1,8 @@
 namespace Allsetic.PowerAutomate;
-public record Scope(Guid Id, Guid User, Guid Publisher, bool Managed, HashSet<Guid> Workflows);
+public record Scope(Guid Id, Guid User, Guid Publisher, bool Managed, HashSet<Guid> Workflows)
+{
+    public IReadOnlyDictionary<string,string> Pending { get; init; } = new Dictionary<string,string>();
+}
 public class FlowSolutionService(DataverseApi api)
 {
     public async Task<Scope> Inspect(string name, Guid user)
@@ -30,6 +33,7 @@ public class ConnectionReferenceResolver(DataverseApi api)
 
     public async Task ResolveConnectionReference(Scope scope, string logicalName, string expectedConnectorId)
     {
+        if (scope.Pending.TryGetValue(logicalName, out var planned) && planned == expectedConnectorId) return;
         var refs = await api.Rows("connectionreferences", "connectionreferenceid,connectionid,connectorid,statecode", $"connectionreferencelogicalname eq '{Key(logicalName)}'");
         Check(refs.Count == 1, refs.Count == 0 ? "BLOCKED MISSING add Connection Reference" : "BLOCKED AMBIGUOUS reference");
         var r = refs.Single();

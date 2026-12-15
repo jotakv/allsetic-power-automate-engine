@@ -8,6 +8,10 @@ public sealed class Settings
     public DataverseSettings Dataverse { get; set; } = new();
     public ExecutionSettings Execution { get; set; } = new();
 
+    public PowerPlatformSettings PowerPlatform { get; set; } = new();
+    public Dictionary<string,ConnectionProfile> ConnectionProfiles { get; set; } = new();
+    public Dictionary<string,CredentialProfile> CredentialProfiles { get; set; } = new();
+
     public static Settings Load(string env)
     {
         Check(Regex.IsMatch(env, @"\A[A-Za-z0-9_-]+\z"), "Invalid environment alias");
@@ -27,6 +31,11 @@ public class ExecutionSettings
     public string EnvironmentType { get; set; } = "";
 
     public void AuthorizeWrite() => Check(AllowDevWrites && EnvironmentType == "Development" && !AllowDestructiveChanges && RequireUpdateApproval, "BLOCKED check Development, AllowDevWrites and mandatory safety policies");
+    public bool AllowConnectionCreation { get; set; }
+    public bool AllowConnectionReferenceCreation { get; set; }
+    public bool AllowConnectionReferenceUpdates { get; set; }
+    public bool AllowConnectionRebinding { get; set; }
+    public bool AllowPacSecretArgument { get; set; }
     public bool AllowDevWrites { get; set; }
     public bool AllowFlowActivation { get; set; }
     public bool RequireUpdateApproval { get; set; } = true;

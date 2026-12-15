@@ -85,9 +85,13 @@ public sealed class DataverseApi(HttpClient http, CancellationToken cancellation
     }
 
     // Never replay mutations. The caller reconciles uncertain outcomes by GUID.
-    public async Task Write(Guid id, object payload, string solution, string? etag)
+    public Task Write(Guid id, object payload, string solution, string? etag)
+        => Mutate("workflows",id,payload,solution,etag);
+
+    internal async Task Mutate(string set, Guid id, object payload, string solution, string? etag)
     {
-        using var request = new HttpRequestMessage(etag == null ? HttpMethod.Post : HttpMethod.Patch, etag == null ? "workflows" : $"workflows({id})");
+        Check(set is "workflows" or "connectionreferences","Unsupported write target");
+        using var request = new HttpRequestMessage(etag == null ? HttpMethod.Post : HttpMethod.Patch, etag == null ? set : $"{set}({id})");
         request.Content = JsonContent.Create(payload);
         if (etag == null)
             request.Headers.Add("MSCRM.SolutionUniqueName", Key(solution));

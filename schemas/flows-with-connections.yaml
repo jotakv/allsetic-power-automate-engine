@@ -1,0 +1,39 @@
+version: 2
+solution:
+  name: CaseFlow
+connections:
+  - name: DataverseMain
+    connector: shared_commondataserviceforapps
+    authentication: Existing
+    connectionProfile: dataverse-main
+connectionReferences:
+  - name: CaseFlowDataverse
+    logicalName: al_caseflowdataverse
+    displayName: CaseFlow Dataverse
+    description: Dataverse connection for CaseFlow
+    connector: shared_commondataserviceforapps
+    connection: DataverseMain
+    deployment:
+      allowCreate: true
+      allowUpdate: false
+      allowRebind: false
+flows:
+  - name: ListAccounts
+    id: 3c263456-900a-4621-96ae-1e9cf1cc6e93
+    displayName: ALLSETIC List Accounts
+    description: Read one account on demand
+    type: instant
+    profile: dataverse-list-rows
+    template: templates/list-rows.json
+    parameters:
+      entityName: accounts
+      select: name
+      top: 1
+    connectionReferences:
+      dataverse:
+        reference: CaseFlowDataverse
+    activation:
+      desiredState: disabled
+    deployment:
+      allowCreate: true
+      allowUpdate: false

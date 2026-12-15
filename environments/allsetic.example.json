@@ -16,6 +16,30 @@
     "AllowDestructiveChanges": false,
     "AllowFlowActivation": false,
     "RequireUpdateApproval": true,
-    "AllowDevWrites": false
+    "AllowDevWrites": false,
+    "AllowConnectionCreation": false,
+    "AllowConnectionReferenceCreation": false,
+    "AllowConnectionReferenceUpdates": false,
+    "AllowConnectionRebinding": false,
+    "AllowPacSecretArgument": false
+  },
+  "PowerPlatform": {
+    "EnvironmentId": "",
+    "PacIdentity": "",
+    "PacPath": "pac"
+  },
+  "ConnectionProfiles": {
+    "dataverse-main": {
+      "Connector": "shared_commondataserviceforapps",
+      "ConnectionId": ""
+    }
+  },
+  "CredentialProfiles": {
+    "dataverse-runtime": {
+      "Authentication": "ServicePrincipal",
+      "TenantId": "",
+      "ClientId": "",
+      "ClientSecretEnvironmentVariable": "ALLSETIC_RUNTIME_CLIENT_SECRET"
+    }
   }
 }

@@ -141,11 +141,17 @@ public class FlowEngine(DataverseApi api, string solution, Guid user)
         throw new Block("WAIT postcondition not confirmed. Inspect before retry");
     }
 
-    public async Task Apply(List<Plan> plans, Scope scope, bool approved)
+    public async Task Preflight(List<Plan> plans, Scope scope, bool approved)
     {
         Check(plans.Count > 0 && plans.All(x => x.CanApply(approved)), "BLOCKED review plan and --approve-updates");
         foreach (var p in plans.Where(x => x.Status == "UPDATE"))
             await CheckAccess(p, scope);
+    }
+
+    public async Task Apply(List<Plan> plans, Scope scope, bool approved)
+    {
+        Check(scope.Pending.Count==0,"BLOCKED unresolved references");
+        await Preflight(plans,scope,approved);
         var completed = new List<string>();
         try
         {
