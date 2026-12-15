@@ -1,0 +1,12 @@
+version: 2
+solution:
+  name: CaseFlow
+connections:
+  - name: DataverseMain
+    displayName: CaseFlow Dataverse Runtime
+    connector: shared_commondataserviceforapps
+    authentication: ServicePrincipal
+    credentialProfile: dataverse-runtime
+    deployment:
+      createIfMissing: true
+      reuseExisting: true

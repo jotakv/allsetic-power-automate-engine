@@ -73,6 +73,7 @@ public sealed class Flow
 
     public class Ref
     {
+        public string Reference { get; set; } = "";
         public string LogicalName { get; set; } = "";
     }
 
@@ -130,12 +131,14 @@ public class Schema
         public string Name { get; set; } = "";
     }
 
+    public List<ConnectionDefinition> Connections { get; set; } = [];
+    public List<ReferenceDefinition> ConnectionReferences { get; set; } = [];
     public List<Flow> Flows { get; set; } = [];
 
     public static Schema Load(string path)
     {
         var s = new DeserializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance).WithDuplicateKeyChecking().Build().Deserialize<Schema>(File.ReadAllText(path));
-        Check(s.Version == 1 && s.Flows.Count > 0, "Expected version 1 and flows");
+        DependencySet.Bind(s);
         Key(s.Solution.Name);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

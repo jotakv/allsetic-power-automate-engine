@@ -46,3 +46,4 @@ exports/
 *.cer
 *.snk
 TestResults/
+.allsetic-state/

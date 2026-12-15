@@ -1,6 +1,28 @@
 # ALLSETIC Power Automate Engine
 
-CLI de .NET 10 para gestionar en DEV flujos instantáneos dentro de una solución no administrada. La primera familia admite un botón manual y una acción Dataverse ListRecords. Los ejemplos consultan cuentas y contactos. Ninguno envía notificaciones. Pendiente de validación remota.
+CLI de .NET 10 para gestionar en DEV flujos instantáneos y automáticos dentro de una solución no administrada. La versión 2 del YAML permite crear referencias de conexión sin abrir Power Apps, con una conexión existente validada por ID o solicitando su creación a PAC para Dataverse. Validación con dobles HTTP y PAC, pendiente de sandbox.
+
+## Inicio rápido de conexiones
+
+Tras configurar [autenticación y PAC](docs/CONNECTION_AUTHENTICATION.md), selecciona la conexión con su ID opaco en el perfil privado dataverse-main. Ajusta el prefijo al publisher de CaseFlow. Revisa [la guía de aprovisionamiento](docs/CONNECTION_PROVISIONING.md) antes de habilitar escrituras DEV.
+
+~~~powershell
+dotnet run -- validate schemas/connections.yaml
+dotnet run -- list-connectors --json
+dotnet run -- list-connections --env allsetic
+dotnet run -- list-connection-references --env allsetic
+dotnet run -- plan schemas/flows-with-connections.yaml --env allsetic
+dotnet run -- apply schemas/flows-with-connections.yaml --env allsetic
+dotnet run -- verify schemas/flows-with-connections.yaml --env allsetic
+~~~
+
+**Migración**. El antiguo listado de referencias pasa a list-connection-references. list-connections consulta ahora conexiones reales mediante PAC. Los YAML v1 continúan resolviendo únicamente componentes ya existentes.
+
+- [Referencia en solución](docs/CONNECTION_REFERENCE_PROVISIONING.md)
+- [Orden de ejecución](docs/CONNECTION_DEPENDENCY_GRAPH.md)
+- [Matriz de conectores](docs/CONNECTOR_CAPABILITY_MATRIX.md)
+- [Sandbox](docs/CONNECTION_SANDBOX_TESTING.md)
+- [Resultado y límites](docs/CONNECTION_PROVISIONING_IMPLEMENTATION_REPORT.md)
 
 ## Arranque en Visual Studio Code
 
@@ -19,7 +41,7 @@ El archivo slnx incluye la CLI y xUnit. En hosts con restricciones de procesos u
 
 ## Configuración privada
 
-1. Crea una solución DEV propia y no administrada. Sustituye CaseFlow en la configuración y en el YAML si corresponde. Incluye una Connection Reference del conector Microsoft Dataverse, vinculada a una conexión activa. Copia su nombre lógico exacto al YAML. El nombre del ejemplo es ficticio.
+1. Crea una solución DEV propia y no administrada. Sustituye CaseFlow en la configuración y en el YAML si corresponde. En v1 incluye una referencia ya vinculada y copia su nombre lógico al YAML. En v2 puedes declararla y crearla desde la CLI. El nombre del ejemplo es ficticio.
 2. Para Interactive copia `environments/allsetic.example.json` a `environments/allsetic.local.json`. Configura EnvironmentUrl, TenantId y ClientId. Registra una aplicación pública de escritorio con redirección http://localhost y permiso delegado Dynamics CRM user_impersonation. MSAL abre el navegador y respeta las políticas del tenant. No requiere contraseña ni secreto en el archivo.
 3. Para ClientSecret copia `appsettings.example.json` a ese mismo destino o a `appsettings.local.json` para omitir --env. Registra el Application User en Dataverse y asigna los privilegios de consulta de metadatos, soluciones, conexiones y procesos, creación y escritura que correspondan. Inyecta ALLSETIC_CLIENT_SECRET desde un almacén seguro. ALLSETIC_CLIENT_ID y ALLSETIC_TENANT_ID también prevalecen sobre JSON.
 4. Ejecuta connect y coteja el GUID de organización con el sandbox previsto. Guarda ese valor en Dataverse.OrganizationId. Comprueba Dataverse.Solution. Usa únicamente dominios comerciales del tipo org.crm4.dynamics.com. No hay detección automática de producción. Limita la identidad al sandbox y mantén AllowDevWrites deshabilitado en otros entornos.
@@ -85,10 +107,10 @@ Consulta [arquitectura](docs/ARCHITECTURE.md), [esquema](docs/FLOW_SCHEMA_SPECIF
 
 ## Round 1 en Windows 11
 
-Instala PowerShell 7, Git, VS Code con C# Dev Kit y el SDK de .NET 10. Mientras se revisa la [PR 1](https://github.com/jotakv/allsetic-power-automate-engine/pull/1), usa esta rama.
+Instala PowerShell 7, Git, VS Code con C# Dev Kit y el SDK de .NET 10. Para probar la [PR 2](https://github.com/jotakv/allsetic-power-automate-engine/pull/2), usa esta rama.
 
 ~~~powershell
-git clone --branch fix/round-1-engine-stabilization https://github.com/jotakv/allsetic-power-automate-engine.git
+git clone --branch feature/declarative-connection-provisioning https://github.com/jotakv/allsetic-power-automate-engine.git
 Set-Location allsetic-power-automate-engine
 code .
 dotnet restore

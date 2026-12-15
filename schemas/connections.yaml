@@ -1,0 +1,19 @@
+version: 2
+solution:
+  name: CaseFlow
+connections:
+  - name: DataverseMain
+    connector: shared_commondataserviceforapps
+    authentication: Existing
+    connectionProfile: dataverse-main
+connectionReferences:
+  - name: CaseFlowDataverse
+    logicalName: al_caseflowdataverse
+    displayName: CaseFlow Dataverse
+    description: Dataverse connection for CaseFlow
+    connector: shared_commondataserviceforapps
+    connection: DataverseMain
+    deployment:
+      allowCreate: true
+      allowUpdate: false
+      allowRebind: false
