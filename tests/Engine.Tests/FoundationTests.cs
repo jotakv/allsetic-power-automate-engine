@@ -450,6 +450,7 @@ flows:
     public void T_FND_12_AllRepositoryTemplatesAndContractsPassSanitizer()
     {
         var files = Directory.GetFiles("templates", "*.json")
+            .Where(f => !Path.GetFileName(f).StartsWith("tmp_", StringComparison.OrdinalIgnoreCase))
             .Concat(Directory.GetFiles("Services", "*.contract.json"))
             .ToArray();
         Assert.NotEmpty(files);

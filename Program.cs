@@ -1,4 +1,10 @@
+using System.Diagnostics;
 using Allsetic.PowerAutomate;
+
+var sw = Stopwatch.StartNew();
+var cmd = "";
+var env = "local";
+var json = false;
 
 try
 {
@@ -14,17 +20,17 @@ try
         Console.WriteLine(JsonSerializer.Serialize(ConnectorCatalog.Modes));
         return 0;
     }
-    const string usage = "connect | inspect-solution | inspect-flow | export-flow | list-connectors | list-connections | list-connection-references | inspect-connection <id> | inspect-connection-reference <logicalName> | validate/plan/diff/apply/verify/check-dependencies <yaml> [--flow name] | enable/disable <name> [--schema path] | export <solution> [--env alias] [--approve-updates for apply]";
+    const string usage = "connect | inspect-solution | inspect-flow | export-flow | sanitize-export <snapshot.json> --output <template.json> | list-connectors | list-connections | list-connection-references | inspect-connection <id> | inspect-connection-reference <logicalName> | validate/plan/diff/apply/verify/check-dependencies <yaml> [--flow name] | enable/disable <name> [--schema path] | export <solution> [--env alias] [--approve-updates for apply] [--json]";
     Check(cli.Count > 0, usage);
-    var cmd = cli[0];
+    cmd = cli[0];
     cli.RemoveAt(0);
     var connectionCommand = cmd is "list-connections" or "list-connection-references" or "inspect-connection" or "inspect-connection-reference";
     var rebind = cli.Remove("--approve-connection-rebind");
     Check(!rebind || cmd == "apply", usage);
     var lifecycle = cmd is "enable" or "disable";
     var single = lifecycle || cmd is "inspect-flow" or "export-flow";
-    var json = cli.Remove("--json");
-    Check(!json || connectionCommand || cmd is "plan" or "diff" or "verify" or "check-dependencies", usage);
+    json = cli.Remove("--json");
+    Check(!json || connectionCommand || cmd is "validate" or "sanitize-export" or "inspect-solution" or "plan" or "diff" or "apply" or "verify" or "enable" or "disable" or "export" or "check-dependencies", usage);
     var approve = cli.Remove("--approve-updates");
     var expectOn = cli.Remove("--expect-enabled");
     Check(!expectOn || cmd == "verify", usage);
@@ -39,7 +45,47 @@ try
         return value;
     }
 
-    var env = Option("--env", "local");
+    if (cmd == "sanitize-export")
+    {
+        var outputPath = Option("--output", "");
+        Check(cli.Count == 1 && !string.IsNullOrWhiteSpace(outputPath), usage);
+        var inputPath = cli[0];
+        Check(File.Exists(inputPath), $"Snapshot file missing: {inputPath}");
+        var raw = JsonNode.Parse(File.ReadAllText(inputPath), documentOptions: new JsonDocumentOptions { AllowDuplicateProperties = false })
+            ?? throw new Block("Invalid snapshot JSON");
+        var (sanitized, stripped) = TemplateSanitizer.SanitizeSnapshot(raw);
+        var serialized = TemplateSanitizer.SerializeDeterministic(sanitized);
+        var outDir = Path.GetDirectoryName(Path.GetFullPath(outputPath));
+        if (!string.IsNullOrEmpty(outDir))
+            Directory.CreateDirectory(outDir);
+        File.WriteAllText(outputPath, serialized, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        if (json)
+        {
+            var res = new EngineResult
+            {
+                Success = true,
+                ExitCode = 0,
+                Operation = "sanitize-export",
+                Environment = "local",
+                RuntimeVerified = false,
+                Evidence = new()
+                {
+                    ["inputPath"] = inputPath,
+                    ["outputPath"] = outputPath,
+                    ["strippedCount"] = stripped.Count
+                },
+                DurationMs = sw.ElapsedMilliseconds
+            };
+            Console.WriteLine(res.ToJson());
+        }
+        else
+        {
+            Console.WriteLine($"Sanitized snapshot -> {outputPath} ({stripped.Count} normalization(s))");
+        }
+        return 0;
+    }
+
+    env = Option("--env", "local");
     var flowFilter = Option("--flow", "");
     var schemaPath = single || cmd == "inspect-connection" ? Option("--schema", cmd == "inspect-connection" ? "schemas/connections.yaml" : "schemas/flows.yaml") : cli.FirstOrDefault();
     Check((single || connectionCommand || cmd is "inspect-solution" or "list-connections" or "check-dependencies" or "validate" or "connect" or "plan" or "diff" or "apply" or "verify" or "export") && cli.Count == (cmd is "connect" or "list-connections" or "list-connection-references" ? 0 : 1) && (!approve || cmd == "apply") && (flowFilter == "" || cmd is "validate" or "check-dependencies" or "plan" or "diff" or "apply" or "verify"), usage);
@@ -55,7 +101,33 @@ try
 
     if (cmd == "validate")
     {
-        Console.WriteLine($"Valid offline: {flows.Count} flow(s), {schema!.Connections.Count} connection(s), {schema.ConnectionReferences.Count} reference(s)");
+        if (json)
+        {
+            var res = new EngineResult
+            {
+                Success = true,
+                ExitCode = 0,
+                Operation = "validate",
+                Environment = env,
+                RuntimeVerified = false,
+                Dependencies = string.IsNullOrWhiteSpace(schema!.Solution.Name) ? [] : [$"solution:{schema.Solution.Name}"],
+                Evidence = new()
+                {
+                    ["schemaPath"] = schemaPath,
+                    ["solution"] = schema.Solution.Name,
+                    ["schemaVersion"] = schema.Version,
+                    ["flows"] = flows.Count,
+                    ["connections"] = schema.Connections.Count,
+                    ["connectionReferences"] = schema.ConnectionReferences.Count
+                },
+                DurationMs = sw.ElapsedMilliseconds
+            };
+            Console.WriteLine(res.ToJson());
+        }
+        else
+        {
+            Console.WriteLine($"Valid offline: {flows.Count} flow(s), {schema!.Connections.Count} connection(s), {schema.ConnectionReferences.Count} reference(s)");
+        }
         return 0;
     }
 
@@ -84,7 +156,31 @@ try
     if (!json)
         Console.WriteLine($"{solution} managed={scope.Managed} publisher={scope.Publisher} workflowComponents={scope.Workflows.Count}");
     if (cmd == "inspect-solution")
+    {
+        if (json)
+        {
+            var res = new EngineResult
+            {
+                Success = true,
+                ExitCode = 0,
+                Operation = "inspect-solution",
+                Environment = env,
+                RuntimeVerified = true,
+                Dependencies = [$"solution:{solution}"],
+                Evidence = new()
+                {
+                    ["solution"] = solution,
+                    ["solutionId"] = scope.Id,
+                    ["managed"] = scope.Managed,
+                    ["publisher"] = scope.Publisher,
+                    ["workflowComponents"] = scope.Workflows.Count
+                },
+                DurationMs = sw.ElapsedMilliseconds
+            };
+            Console.WriteLine(res.ToJson());
+        }
         return 0;
+    }
     var provider = new PacProvider(config, new PacRunner(config.PowerPlatform.PacPath, cancel.Token));
     if (cmd == "inspect-connection-reference")
     {
@@ -140,13 +236,47 @@ try
             if (!json) Console.WriteLine($"{flow.Flow.Name} RESOLVED RUNTIME_UNVERIFIED");
         }
 
-        if (json) Console.WriteLine(JsonSerializer.Serialize(flows.Select(f => new { name = f.Flow.Name, status = "RESOLVED RUNTIME_UNVERIFIED" })));
+        if (json)
+        {
+            var res = new EngineResult
+            {
+                Success = true,
+                ExitCode = 0,
+                Operation = "check-dependencies",
+                Environment = env,
+                RuntimeVerified = false,
+                Dependencies = [$"solution:{solution}"],
+                Evidence = new()
+                {
+                    ["schemaPath"] = schemaPath,
+                    ["solution"] = solution,
+                    ["flows"] = flows.Select(f => new { name = f.Flow.Name, status = "RESOLVED RUNTIME_UNVERIFIED" }).ToList()
+                },
+                DurationMs = sw.ElapsedMilliseconds
+            };
+            Console.WriteLine(res.ToJson());
+        }
         return 0;
     }
 
     if (cmd == "export")
     {
         await engine.Export(scope);
+        if (json)
+        {
+            var res = new EngineResult
+            {
+                Success = true,
+                ExitCode = 0,
+                Operation = "export",
+                Environment = env,
+                RuntimeVerified = true,
+                Dependencies = [$"solution:{solution}"],
+                Evidence = new() { ["solution"] = solution, ["workflowComponents"] = scope.Workflows.Count },
+                DurationMs = sw.ElapsedMilliseconds
+            };
+            Console.WriteLine(res.ToJson());
+        }
         return 0;
     }
 
@@ -166,17 +296,19 @@ try
             plans[^1].Print();
     }
 
-    if (json)
-        Console.WriteLine(Diagnostics.Json(plans));
+    var exitCode = 0;
     if (lifecycle)
         await engine.SetState(plans.Single(), scope, cmd == "enable", config.Execution.AllowFlowActivation);
     else if (cmd == "apply")
         await engine.Apply(plans, scope, approve);
     else if (cmd == "verify")
-        return plans.All(p => p.Status == "NO CHANGE" && p.State == (expectOn ? 1 : 0)) ? 0 : 2;
+        exitCode = plans.All(p => p.Status == "NO CHANGE" && p.State == (expectOn ? 1 : 0)) ? 0 : 2;
     else if (plans.Any(p => !p.CanApply(true)))
-        return 2;
-    return 0;
+        exitCode = 2;
+
+    if (json)
+        Console.WriteLine(EngineResult.FromPlans(cmd, env, solution, plans, exitCode, cmd is "apply" or "enable" or "disable" or "verify", sw.ElapsedMilliseconds, schemaPath).ToJson());
+    return exitCode;
 }
 catch (OperationCanceledException)
 {
@@ -185,16 +317,26 @@ catch (OperationCanceledException)
 }
 catch (Block e)
 {
-    if (args.Contains("--json")) Console.Error.WriteLine(JsonSerializer.Serialize(new { error = e.Message }));
-    else Console.Error.WriteLine(e.Message);
+    if (json)
+        Console.WriteLine(new EngineResult { Success = false, ExitCode = 1, Operation = cmd, Environment = env, RuntimeVerified = false, Errors = [e.Message], DurationMs = sw.ElapsedMilliseconds }.ToJson());
+    else
+        Console.Error.WriteLine(e.Message);
 }
 catch (YamlDotNet.Core.YamlException e)
 {
-    Console.Error.WriteLine($"Invalid YAML near line {e.Start.Line}");
+    var msg = $"Invalid YAML near line {e.Start.Line}";
+    if (json)
+        Console.WriteLine(new EngineResult { Success = false, ExitCode = 1, Operation = cmd, Environment = env, RuntimeVerified = false, Errors = [msg], DurationMs = sw.ElapsedMilliseconds }.ToJson());
+    else
+        Console.Error.WriteLine(msg);
 }
 catch (Exception e)
 {
-    Console.Error.WriteLine($"BLOCKED {e.GetType().Name}. Check input, credentials and service availability.");
+    var msg = $"BLOCKED {e.GetType().Name}. Check input, credentials and service availability.";
+    if (json)
+        Console.WriteLine(new EngineResult { Success = false, ExitCode = 1, Operation = cmd, Environment = env, RuntimeVerified = false, Errors = [msg], DurationMs = sw.ElapsedMilliseconds }.ToJson());
+    else
+        Console.Error.WriteLine(msg);
 }
 
 return 1;
